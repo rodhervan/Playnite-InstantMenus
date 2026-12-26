@@ -7,6 +7,7 @@ using System.Windows.Media;
 using System.Windows.Threading;
 using System.Diagnostics;
 namespace Playnite.DesktopApp.Controls.Views { public class LibraryDetailsView : Control {} }
+public class DetailsViewGameOverview : Control {}
 class Test{
  static T Find<T>(DependencyObject o) where T:DependencyObject {
     if(o is T)return (T)o;
@@ -47,14 +48,73 @@ class Test{
     plugin.GetMethod("OnWheel",BindingFlags.NonPublic|BindingFlags.Static).Invoke(null,new object[] {v,disabled});
     if(disabled.Handled) throw new Exception("Disabled sidebar intercepted input");
     sidebar.SetValue(settings,true,null);
+    var overview = new DetailsViewGameOverview { Width=260, Height=120 };
+    var host = new FrameworkElementFactory(typeof(ScrollViewer),"PART_ScrollViewHost");
+    var child = new FrameworkElementFactory(typeof(StackPanel),"PlayniteAchievementsPanel");
+    child.SetValue(FrameworkElement.HeightProperty,700.0);
+    var innerPart = new FrameworkElementFactory(typeof(ScrollViewer),"Description");
+    innerPart.SetValue(FrameworkElement.HeightProperty, 80.0);
+    var textPart = new FrameworkElementFactory(typeof(Border));
+    textPart.SetValue(FrameworkElement.HeightProperty, 400.0);
+    innerPart.AppendChild(textPart);
+    child.AppendChild(innerPart);
+    host.AppendChild(child);
+    overview.Template = new ControlTemplate(overview.GetType()) { VisualTree=host };
+    Find<Grid>(view).Children.Add(overview);
+    win.UpdateLayout();
+    var details = Find<ScrollViewer>(overview);
+    var sample = new CheckBox();
+    sample.SetBinding(UIElement.IsEnabledProperty, new System.Windows.Data.Binding("IsVisible") { Source = overview });
+    details.Name = "PART_ScrollViewHost";
+    var panel = (StackPanel)overview.Template.FindName("PlayniteAchievementsPanel",overview);
+    var cacheSetting = settings.GetType().GetProperty("DetailsCache");
+    cacheSetting.SetValue(settings,false,null);
+    var description = (ScrollViewer)overview.Template.FindName("Description",overview);
+    description.Name = "PART_ElemDescription";
+    if (description.ScrollableHeight <= 0) throw new Exception("Description must overflow");
+    Func<ScrollViewer,int,int,bool> input = (control,stamp,delta) => {
+        var wheel = new MouseWheelEventArgs(Mouse.PrimaryDevice,stamp,delta){RoutedEvent=Mouse.PreviewMouseWheelEvent};
+        control.RaiseEvent(wheel);
+        return wheel.Handled;
+    };
+    if (input(description,1000,-120)) throw new Exception("Description lost fresh gesture");
+    if (!input(details,1100,-120) || !input(description,1200,-120))
+        throw new Exception("Page lost its wheel gesture");
+    if (input(description,1550,-120)) throw new Exception("Gesture persisted after pause");
+    Console.WriteLine("Nested description routing passed");
+    if(panel.CacheMode != null) throw new Exception("Cache switch ignored");
+    cacheSetting.SetValue(settings,true,null);
     int steps=0,phase=0;
     double prev=0,peak=0;
     v.ScrollChanged+=(s,e)=>{if(v.VerticalOffset!=prev){steps++;prev=v.VerticalOffset;peak=Math.Max(peak,prev);}};
     var timer=new DispatcherTimer(){Interval=TimeSpan.FromMilliseconds(350)};
     timer.Tick+=(s,e)=>{
-        if(phase++==0)Wheel(v,-120);
-        else if(phase==2)Wheel(v,120);
-        else {timer.Stop();win.Close();}
+        if(phase++==0){
+            Wheel(v,-120);
+            Wheel(details,120);
+            var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+            var attached = (DependencyProperty)plugin.GetField("Attached",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
+            var motion = details.GetValue(attached);
+            motion.GetType().GetMethod("PauseGlow",flags).Invoke(motion,new object[] {sample,UIElement.IsEnabledProperty});
+            if(!(panel.CacheMode is BitmapCache)) throw new Exception("Missing scroll cache");
+        }
+        else if(phase==2){
+            if(sample.IsEnabled) throw new Exception("Glow did not pause");
+            Wheel(v,120);
+        }
+        else if(phase < 7) return;
+        else {
+            timer.Stop();
+            if(panel.CacheMode != null) throw new Exception("Cache retained at rest");
+            if(!sample.IsEnabled || sample.GetBindingExpression(UIElement.IsEnabledProperty)==null)
+                throw new Exception("Glow binding did not resume");
+            var existing = new BitmapCache();
+            panel.CacheMode=existing;
+            Wheel(details,-120);
+            if(panel.CacheMode != existing) throw new Exception("Theme cache overwritten");
+            Console.WriteLine("Cache toggle, activation, cleanup and theme ownership passed");
+            win.Close();
+        }
     };
     timer.Start();app.Run();
     Console.WriteLine("Steps "+steps+" peak "+peak+" end "+prev);

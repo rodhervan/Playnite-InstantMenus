@@ -48,3 +48,21 @@ The separate [view and search runs](views.csv) compare baseline and final builds
 | First switch to List | 890 ms | 895 ms |
 
 A 45 ms search experiment caused intermediate filter updates during typing. At 80 ms the final run showed one refresh per query and one per clear. Three queries are too few to guarantee a speedup across libraries. The first List switch remains slow. The sidebar toggle check in Test.cs also verifies disabled handling and the expected 150-unit travel. The gentle switch was turned off and back on in Playnite and its saved state checked.
+
+## 0.6.1 Details scrolling
+
+Use a template with the Playnite Achievements panel in Helium. Wait for library imports to finish. Send four down/up pairs of one wheel detent each over the header of each page. Compare against the sidebar using the same input timing. The test sampled desktop frames at one pixel in eight and counted changes above a mean absolute green-channel difference of 1.5. Each cell describes eight inputs. The gap is the median of each tick’s longest interval between visible changes, excluding initial latency.
+
+| Region | Median changes before | Median changes after | Median gap before → after |
+|---|---:|---:|---:|
+| Four pages with visible achievements, range of medians | 4.5–6.5 | 42.5–46 | 64–92 ms → 7–8 ms |
+| Two other pages | 15.5–16 | 37.5–40.5 | 25–28 ms → 20 ms |
+| Sidebar in the final run | — | 34 | — → 9 ms |
+
+Hiding the lower panel while preserving its layout brought the four affected pages to 16–16.5 changes per tick. With the panel visible, caching the page and temporarily pausing supported rarity glows improved motion. The affected pages first changed after 22.5–24 ms versus 15 ms for the sidebar. Differences in content, travel and contrast influence these counts. They are not frame rates. The synthetic test also checks cache release, existing theme cache ownership and restoration of a bound Boolean after the temporary animation ends.
+
+## 0.6.2 Full-range Details scrolling
+
+Test an overflowing description. Start scrolling the main page with the pointer just above the text. Continue while the description passes under the stationary pointer. The page should keep moving. Pause more than 260 ms and start directly over the text to scroll it independently. Test.cs checks both paths.
+
+On two Helium pages the description took over for two consecutive gaps of about 100 ms during a rapid downward sweep. With the change the last visible movement shifted from 941 to 753 ms and from 849 to 663 ms. Wheel input was repeated at four pointer positions in both directions. Slower sweeps after a pause still showed a separate first-response delay of up to 67 ms.

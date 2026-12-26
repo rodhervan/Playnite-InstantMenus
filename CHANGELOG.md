@@ -1,5 +1,13 @@
 # Changes
 
+## 0.6.2
+
+Keep an ongoing wheel gesture on the overview when the description passes under the pointer. A pause, a reversal or moving the pointer allows the description to receive new wheel input.
+
+## 0.6.1
+
+Adds an optional Details page cache for wheel scrolling. The cache is enabled by default and released after scrolling stops. The add-on leaves existing theme caches intact.
+
 ## 0.6.0
 
 Initial baseline for Playnite Desktop.

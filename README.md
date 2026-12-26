@@ -16,7 +16,7 @@ To undo, disable or uninstall Instant Menus in Playnite's installed generic add-
 
 ## Adjust the behavior
 
-In the Playnite main menu open **Extensions → Instant Menus**. Each command names the action it will take. All six options start enabled and persist across restarts.
+In the Playnite main menu open **Extensions → Instant Menus**. Each command names the action it will take. All seven options start enabled and persist across restarts.
 
 | Switch | Effect |
 |---|---|
@@ -24,7 +24,8 @@ In the Playnite main menu open **Extensions → Instant Menus**. Each command na
 | Sidebar smoothing | Smooth the game list in Details view. |
 | Grid smoothing | Smooth the cover grid. |
 | List smoothing | Smooth the tabular game list. |
-| Details panel smoothing | Smooth the game overview while preserving nested description scrolling. |
+| Details panel smoothing | Keep an ongoing page scroll moving when the description slides under the pointer. Pause and start over the description to scroll the text separately. |
+| Details page caching | Reuse rendered content and pause supported achievement rarity glows while navigating the overview. The cache can activate on pointer entry and releases after 1.25 seconds of inactivity. Disable this if a theme shows rendering issues. |
 | Faster library search | Shorten the recognized main search delay from 100 to 80 ms. Disable if filtering interrupts typing. |
 
 Disabling a region returns wheel input there to Playnite. Modified wheel input is excluded. Scroll distance is currently fixed at 150 device-independent pixels per standard tick for lists and 90 for the overview. Each animation ends at the list boundary if closer.

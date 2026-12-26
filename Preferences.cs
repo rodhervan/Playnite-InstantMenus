@@ -16,8 +16,9 @@ public sealed class Preferences
     public bool Grid { get; set; }
     public bool List { get; set; }
     public bool Details { get; set; }
+    public bool DetailsCache { get; set; }
     public bool FastSearch { get; set; }
-    public Preferences() { Gentle = Sidebar = Grid = List = Details = FastSearch = true; }
+    public Preferences() { Gentle = Sidebar = Grid = List = Details = DetailsCache = FastSearch = true; }
     internal bool Enabled(string name) { return (bool)GetType().GetProperty(name).GetValue(this, null); }
 }
 
@@ -31,6 +32,7 @@ public sealed partial class InstantMenus
         yield return Switch("Grid", "Grid smoothing");
         yield return Switch("List", "List smoothing");
         yield return Switch("Details", "details panel smoothing");
+        yield return Switch("DetailsCache", "details page caching");
         yield return Switch("FastSearch", "faster library search");
     }
 
@@ -54,7 +56,7 @@ public sealed partial class InstantMenus
         else
         {
             var motion = (Motion)node.GetValue(Attached);
-            if (motion != null && (key == "Gentle" || motion.Region == key)) motion.Reset();
+            if (motion != null && (key == "Gentle" || motion.Region == key || (key == "DetailsCache" && motion.Region == "Details"))) motion.Reset();
         }
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); ++i)
             Refresh(VisualTreeHelper.GetChild(node, i), key);

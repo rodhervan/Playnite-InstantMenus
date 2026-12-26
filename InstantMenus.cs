@@ -72,6 +72,7 @@ public sealed partial class InstantMenus : GenericPlugin
     public static void Apply(Application app)
     {
         app.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
+        EventManager.RegisterClassHandler(typeof(ScrollViewer), Mouse.MouseEnterEvent, new MouseEventHandler(EnterDetails));
         EventManager.RegisterClassHandler(typeof(ScrollViewer), Mouse.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(OnWheel));
         EventManager.RegisterClassHandler(typeof(ContextMenu), ContextMenu.OpenedEvent, new RoutedEventHandler(Opened),true);
