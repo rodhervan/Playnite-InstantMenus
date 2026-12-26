@@ -1,0 +1,14 @@
+*
+!*/
+!*.cs
+!*.ps1
+!InstantMenus/extension.yaml
+!*.md
+!docs/scroll-replay-v6.svg
+!docs/results.csv
+!.gitignore
+!LICENSE
+bin/
+obj/
+.vs/
+!docs/views.csv
