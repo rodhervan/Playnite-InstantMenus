@@ -67,6 +67,29 @@ class Test{
     sample.SetBinding(UIElement.IsEnabledProperty, new System.Windows.Data.Binding("IsVisible") { Source = overview });
     details.Name = "PART_ScrollViewHost";
     var panel = (StackPanel)overview.Template.FindName("PlayniteAchievementsPanel",overview);
+    var keep = plugin.GetMethod("KeepPadding",BindingFlags.NonPublic|BindingFlags.Static);
+    var border = new Border();
+    var style = new Style(typeof(Border));
+    style.Setters.Add(new Setter(Border.PaddingProperty,new Thickness(8)));
+    border.Style=style;
+    Action<WindowState,bool> state=(value,enabled)=>keep.Invoke(null,new object[]{border,value,enabled});
+    state(WindowState.Maximized,true);
+    border.Style=null;
+    state(WindowState.Minimized,true);
+    if(border.Padding!=new Thickness(8)) throw new Exception("Minimized layout changed");
+    state(WindowState.Normal,true);
+    if(border.ReadLocalValue(Border.PaddingProperty)!=DependencyProperty.UnsetValue)
+        throw new Exception("Windowed padding did not return to theme");
+    border.Style=style;
+    state(WindowState.Maximized,true);
+    state(WindowState.Maximized,false);
+    if(border.ReadLocalValue(Border.PaddingProperty)!=DependencyProperty.UnsetValue)
+        throw new Exception("Padding toggle did not release override");
+    state(WindowState.Maximized,true);
+    border.Padding=new Thickness(4);
+    state(WindowState.Normal,true);
+    if(border.Padding!=new Thickness(4)) throw new Exception("Theme padding overwritten");
+    Console.WriteLine("Maximized layout, normal bounds, toggle and padding ownership passed");
     var cacheSetting = settings.GetType().GetProperty("DetailsCache");
     cacheSetting.SetValue(settings,false,null);
     var description = (ScrollViewer)overview.Template.FindName("Description",overview);
@@ -77,10 +100,18 @@ class Test{
         control.RaiseEvent(wheel);
         return wheel.Handled;
     };
-    if (input(description,1000,-120)) throw new Exception("Description lost fresh gesture");
+    var general = new ScrollViewer {Height=110, Width=100, Content=new Border{Height=500}};
+    Find<Grid>(view).Children.Add(general);
+    win.UpdateLayout();
+    var other = settings.GetType().GetProperty("Other");
+    other.SetValue(settings,false,null);
+    if (input(general,900,-120)) throw new Exception("Disabled general smoothing intercepted input");
+    other.SetValue(settings,true,null);
+    if (!input(general,950,-120)) throw new Exception("New panel did not scroll");
+    if (!input(description,1000,-120)) throw new Exception("Description lost fresh gesture");
     if (!input(details,1100,-120) || !input(description,1200,-120))
         throw new Exception("Page lost its wheel gesture");
-    if (input(description,1550,-120)) throw new Exception("Gesture persisted after pause");
+    if (!input(description,1550,-120)) throw new Exception("Description lost new gesture after pause");
     Console.WriteLine("Nested description routing passed");
     if(panel.CacheMode != null) throw new Exception("Cache switch ignored");
     cacheSetting.SetValue(settings,true,null);
@@ -90,19 +121,37 @@ class Test{
     var timer=new DispatcherTimer(){Interval=TimeSpan.FromMilliseconds(350)};
     timer.Tick+=(s,e)=>{
         if(phase++==0){
+            if(Math.Abs(details.VerticalOffset-180)>1 || Math.Abs(description.VerticalOffset-180)>1 ||
+                Math.Abs(general.VerticalOffset-48)>1) throw new Exception("Wheel routed to wrong viewer");
+            if(!input(general,2000,120)) throw new Exception("General reversal missed");
             Wheel(v,-120);
             Wheel(details,120);
             var flags = BindingFlags.NonPublic | BindingFlags.Instance;
             var attached = (DependencyProperty)plugin.GetField("Attached",BindingFlags.NonPublic|BindingFlags.Static).GetValue(null);
             var motion = details.GetValue(attached);
+            var check = Activator.CreateInstance(motion.GetType(),new object[]{details,null,Enum.Parse(plugin.GetNestedType("Area",BindingFlags.NonPublic),"Details")});
+            var advance = check.GetType().GetMethod("Advance",flags);
+            double progress=(double)advance.Invoke(check,new object[]{240.0});
+            if(progress!=32 || (double)advance.Invoke(check,new object[]{256.0})!=48)
+                throw new Exception("Late render skipped animation");
+            Console.WriteLine("Late frame and normal recovery passed");
             motion.GetType().GetMethod("PauseGlow",flags).Invoke(motion,new object[] {sample,UIElement.IsEnabledProperty});
             if(!(panel.CacheMode is BitmapCache)) throw new Exception("Missing scroll cache");
         }
         else if(phase==2){
             if(sample.IsEnabled) throw new Exception("Glow did not pause");
+            if(general.VerticalOffset!=0)throw new Exception("General panel did not return");
+            description.ScrollToBottom();
+            win.UpdateLayout();
+            if(!input(description,3000,-120)) throw new Exception("Missing handoff at bottom");
             Wheel(v,120);
         }
-        else if(phase < 7) return;
+        else if(phase==3){
+            if(Math.Abs(details.VerticalOffset-180)>1 || Math.Abs(description.VerticalOffset-description.ScrollableHeight)>1)
+                throw new Exception("Description edge did not scroll the outer page");
+            Console.WriteLine("General panel, description, continuation, reversal and edge handoff passed");
+        }
+        else if(phase < 11) return;
         else {
             timer.Stop();
             if(panel.CacheMode != null) throw new Exception("Cache retained at rest");

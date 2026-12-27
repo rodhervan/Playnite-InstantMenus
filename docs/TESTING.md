@@ -66,3 +66,31 @@ Hiding the lower panel while preserving its layout brought the four affected pag
 Test an overflowing description. Start scrolling the main page with the pointer just above the text. Continue while the description passes under the stationary pointer. The page should keep moving. Pause more than 260 ms and start directly over the text to scroll it independently. Test.cs checks both paths.
 
 On two Helium pages the description took over for two consecutive gaps of about 100 ms during a rapid downward sweep. With the change the last visible movement shifted from 941 to 753 ms and from 849 to 663 ms. Wheel input was repeated at four pointer positions in both directions. Slower sweeps after a pause still showed a separate first-response delay of up to 67 ms.
+
+## 0.6.3 Details cache lifetime
+
+On one maximized Helium page, return to the top and wait 1.75 seconds before scrolling down. Four first visible responses took 66, 20, 79 and 67 ms with the previous hold and 20, 22, 20 and 20 ms with the longer hold. Longer pauses can still expire the cache.
+
+Minimize via the title bar and restore from the taskbar ten times, alternating waits of roughly 1.48, 0.68 and 2.03 seconds in that order. Scroll down and back before all but the first minimize. Median time from restore click to 90% visual recovery fell from 2403 to 796 ms. The slowest updated restore took 1534 ms. The interface thread still waited in WPF renderer synchronization. Results depend on the time between clicks.
+
+## 0.6.4 Maximized restore and late wheel frames
+
+Keep native Windows animations enabled. Test the maximized Desktop main window on Helium. Alternate quick minimize and restore from the taskbar, then repeat using the title bar minimize button. Include a wheel gesture before minimizing. Capture changes relative to the desktop immediately before button release. Check for a tiny moving strip followed by an abrupt full window, as well as the usual expanding window. A foreground or maximized flag by itself does not prove the application has appeared.
+
+With identical simplified artwork in the diagnostic build, changing only whether the window retained its maximized padding gave the following results. The taskbar clicks were about 390 ms apart. The two quick restores took 314 and 327 ms to reach 10% visual recovery with the override off, then 27 and 31 ms with it on. The final build leaves all artwork in place.
+
+| Final build with original artwork | Trials | Time to 10% recovery | Expanding window visible |
+|---|---:|---:|---:|
+| Taskbar minimize, 309–474 ms before restore | 10 | 29–35 ms | 10/10 |
+| Title bar minimize, 371–621 ms before restore | 10 | 27–32 ms | 10/10 |
+| After resizing and maximizing again | 4 | 29–33 ms | 4/4 |
+
+Verify the window returns to its original bounds. Test.cs also checks disabling the override, relinquishing padding to the theme and respecting an intervening local value.
+
+For scrolling, pause at the top of Details for about three seconds. Send three downward wheel ticks with approximately 1.8 and 1.4 seconds between them. Repeat four times. All 12 ticks showed intermediate positions. First visible changes took 18–73 ms. A synthetic 240 ms callback gap checks that the animation advances only 32 ms before normal timing resumes. This cannot guarantee a paint while the renderer is unavailable.
+
+## 0.6.5 Nested wheel input and additional panels
+
+Alternate four two-tick runs over a long description with four over the header. Reset the outer page between runs. Track the two scroll offsets separately. In 0.6.4, all four first ticks over the description moved the outer page by 90 units in a single update. In the 0.6.5 test build all eight description ticks moved only the text, and all eight header ticks moved only the page. Check both directions, then scroll the description to the bottom and confirm the next downward tick animates the page.
+
+Check Filters and General settings by sending two ticks down and two up. All four motions in each panel showed intermediate positions. Test.cs also covers an unnamed panel created after startup, the general switch, a stationary gesture that passes over the description and handoff at the text boundary.

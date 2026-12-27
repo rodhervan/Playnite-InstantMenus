@@ -23,7 +23,7 @@ public sealed partial class InstantMenus : GenericPlugin
         var app = Application.Current;
         if (app == null || PlayniteApi.ApplicationInfo.Mode != ApplicationMode.Desktop) return;
         app.Dispatcher.BeginInvoke(new Action(delegate {
-            if (!app.Dispatcher.HasShutdownStarted) { options = LoadPluginSettings<Preferences>() ?? new Preferences(); Apply(app); StartSearch(app); new QuickMenu(PlayniteApi); EnableDetailsArt(app); }
+            if (!app.Dispatcher.HasShutdownStarted) { options = LoadPluginSettings<Preferences>() ?? new Preferences(); Apply(app); StartLayoutGuard(app); StartSearch(app); new QuickMenu(PlayniteApi); EnableDetailsArt(app); }
         }));
     }
     static void EnableDetailsArt(Application app){
@@ -54,6 +54,7 @@ public sealed partial class InstantMenus : GenericPlugin
         while(elements.Count>0){
             var element=elements.Pop();
             if(fade.IsInstanceOfType(element))update(element as FrameworkElement);
+
             for(int i=0;i<VisualTreeHelper.GetChildrenCount(element);i++)elements.Push(VisualTreeHelper.GetChild(element,i));
         }
         };
@@ -72,6 +73,9 @@ public sealed partial class InstantMenus : GenericPlugin
     public static void Apply(Application app)
     {
         app.Resources[SystemParameters.MenuPopupAnimationKey] = PopupAnimation.None;
+        EventManager.RegisterClassHandler(typeof(Window), Mouse.MouseLeaveEvent,
+            new MouseEventHandler((s,e) => EndDetailsGesture((Window)s)));
+        EventManager.RegisterClassHandler(typeof(Button), Mouse.PreviewMouseDownEvent, new MouseButtonEventHandler(PreparingMinimize));
         EventManager.RegisterClassHandler(typeof(ScrollViewer), Mouse.MouseEnterEvent, new MouseEventHandler(EnterDetails));
         EventManager.RegisterClassHandler(typeof(ScrollViewer), Mouse.PreviewMouseWheelEvent,
             new MouseWheelEventHandler(OnWheel));

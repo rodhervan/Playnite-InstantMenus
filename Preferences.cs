@@ -18,7 +18,10 @@ public sealed class Preferences
     public bool Details { get; set; }
     public bool DetailsCache { get; set; }
     public bool FastSearch { get; set; }
-    public Preferences() { Gentle = Sidebar = Grid = List = Details = DetailsCache = FastSearch = true; }
+    public bool StableRestore { get; set; }
+    public bool Description { get; set; }
+    public bool Other { get; set; }
+    public Preferences() { Gentle = Sidebar = Grid = List = Details = DetailsCache = FastSearch = StableRestore = Description = Other = true; }
     internal bool Enabled(string name) { return (bool)GetType().GetProperty(name).GetValue(this, null); }
 }
 
@@ -32,7 +35,10 @@ public sealed partial class InstantMenus
         yield return Switch("Grid", "Grid smoothing");
         yield return Switch("List", "List smoothing");
         yield return Switch("Details", "details panel smoothing");
+        yield return Switch("Description", "game description smoothing");
+        yield return Switch("Other", "other scroll areas (filters, settings and more)");
         yield return Switch("DetailsCache", "details page caching");
+        yield return Switch("StableRestore", "keep maximized layout during minimize");
         yield return Switch("FastSearch", "faster library search");
     }
 
@@ -52,7 +58,8 @@ public sealed partial class InstantMenus
 
     static void Refresh(DependencyObject node, string key)
     {
-        if (key == "FastSearch") Search(node as FrameworkElement);
+        if (key == "StableRestore") { UpdateLayoutGuard(node as Window); return; }
+        else if (key == "FastSearch") Search(node as FrameworkElement);
         else
         {
             var motion = (Motion)node.GetValue(Attached);
@@ -60,6 +67,63 @@ public sealed partial class InstantMenus
         }
         for (int i = 0; i < VisualTreeHelper.GetChildrenCount(node); ++i)
             Refresh(VisualTreeHelper.GetChild(node, i), key);
+    }
+
+    // Desktop themes may remove WindowBorder padding on the way to Minimized.
+    // Keep the same effective value so WPF does not reflow the library offscreen.
+    static readonly DependencyProperty PaddingOwner = DependencyProperty.RegisterAttached(
+        "PaddingOwner", typeof(object), typeof(InstantMenus), new PropertyMetadata(null));
+
+    static void KeepPadding(Border border, WindowState state, bool enabled)
+    {
+        var property = Border.PaddingProperty;
+        var owner = border.GetValue(PaddingOwner);
+        if (owner != null)
+        {
+            if (enabled && state != WindowState.Normal) return;
+            if (ReferenceEquals(owner, border.ReadLocalValue(property))) border.ClearValue(property);
+            border.ClearValue(PaddingOwner);
+            return;
+        }
+        if (!enabled || state != WindowState.Maximized ||
+            border.ReadLocalValue(property) != DependencyProperty.UnsetValue ||
+            border.Padding != new Thickness(8)) return;
+        var source = DependencyPropertyHelper.GetValueSource(border, property);
+        if (source.IsAnimated || source.IsExpression || source.IsCoerced) return;
+        object padding = border.Padding;
+        border.SetValue(property, padding);
+        border.SetValue(PaddingOwner, padding);
+    }
+
+    static void UpdateLayoutGuard(Window window)
+    {
+        if (window == null || window.GetType().FullName != "Playnite.DesktopApp.Windows.MainWindow" ||
+            window.Template == null || !window.IsLoaded) return;
+        var border = window.Template.FindName("WindowBorder", window) as Border;
+        if (border != null) KeepPadding(border, window.WindowState, options.StableRestore);
+    }
+
+    static void AttachLayoutGuard(Window window)
+    {
+        if (window == null || window.GetType().FullName != "Playnite.DesktopApp.Windows.MainWindow") return;
+        window.StateChanged -= WindowStateChanged;
+        window.StateChanged += WindowStateChanged;
+        UpdateLayoutGuard(window);
+    }
+
+    static void WindowStateChanged(object sender, EventArgs args)
+    {
+        var window = (Window)sender;
+        UpdateLayoutGuard(window);
+        if (window.WindowState == WindowState.Maximized)
+            window.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, new Action(() => UpdateLayoutGuard(window)));
+    }
+
+    static void StartLayoutGuard(Application app)
+    {
+        EventManager.RegisterClassHandler(typeof(Window), FrameworkElement.LoadedEvent,
+            new RoutedEventHandler((s,e) => AttachLayoutGuard((Window)s)));
+        foreach (Window w in app.Windows) AttachLayoutGuard(w);
     }
 
     static void StartSearch(Application app)

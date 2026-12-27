@@ -1,5 +1,19 @@
 # Changes
 
+## 0.6.5
+
+Route wheel input to the innermost scrollable panel before the outer page handles it. Long descriptions now scroll independently and smoothly, with a handoff to the page at the boundary. Add automatic smoothing for other standard WPF scroll viewers, including Filters and General settings. Both additions have individual switches.
+
+## 0.6.4
+
+Keep the maximized main window's padding stable while minimizing on compatible desktop themes. This avoids a redraw that could interrupt the Windows restore animation. The new setting can be disabled in the Instant Menus submenu. Normal window sizing and background artwork are unchanged.
+
+Limit the amount of Details motion consumed by one late render callback so a long frame does not skip a whole wheel animation.
+
+## 0.6.3
+
+Keep the Details cache through short pauses at the top. Release it on window exit or a press of the standard theme minimize button. Quick restores can still stall while WPF finishes rendering.
+
 ## 0.6.2
 
 Keep an ongoing wheel gesture on the overview when the description passes under the pointer. A pause, a reversal or moving the pointer allows the description to receive new wheel input.

@@ -11,11 +11,11 @@ using System.Reflection;
 
 public sealed partial class InstantMenus
 {
-    enum Area { Sidebar, Grid, List, Details }
+    enum Area { Sidebar, Grid, List, Details, Description, Other }
     static readonly DependencyProperty Attached = DependencyProperty.RegisterAttached(
         "Attached", typeof(Motion), typeof(InstantMenus), new PropertyMetadata(null));
 
-    static Motion Identify(ScrollViewer v)
+    static Motion LibraryMotion(ScrollViewer v)
     {
         var host = v.TemplatedParent as FrameworkElement;
         if (v.Name == "PART_ScrollViewHost" && host != null &&
@@ -42,43 +42,87 @@ public sealed partial class InstantMenus
         return null;
     }
 
+    static Motion Identify(ScrollViewer v)
+    {
+        if (v.Name == "PART_ElemDescription") return new Motion(v, null, Area.Description);
+        var library = LibraryMotion(v);
+        if (library != null) return library;
+        // Standard panels and windows (including those created after startup).
+        // Logical item offsets need pixel units before they can be interpolated.
+        return new Motion(v, v.CanContentScroll ? v.TemplatedParent as ItemsControl : null, Area.Other);
+    }
+
+    static Motion MotionFor(ScrollViewer v)
+    {
+        var motion = (Motion)v.GetValue(Attached);
+        if (motion != null) return motion;
+        motion = Identify(v);
+        v.SetValue(Attached, motion);
+        return motion;
+    }
+
+    static WeakReference activeDetails;
+
+    static void EndDetailsGesture(Window window)
+    {
+        var motion = activeDetails == null ? null : activeDetails.Target as Motion;
+        if (motion != null && motion.Owner == window) motion.Reset();
+    }
+
+    static void PreparingMinimize(object sender, MouseButtonEventArgs e)
+    {
+        var button = (Button)sender;
+        if (button.Name != "PART_ButtonMinimize" || e.ChangedButton != MouseButton.Left) return;
+        var window = Window.GetWindow(button);
+        if (window != null) EndDetailsGesture(window);
+    }
+
     static void EnterDetails(object sender, MouseEventArgs e)
     {
         var viewer = (ScrollViewer)sender;
         if (viewer.Name != "PART_ScrollViewHost" || viewer.ScrollableHeight <= 0 || !options.DetailsCache) return;
-        var motion = (Motion)viewer.GetValue(Attached);
-        if (motion == null)
-        {
-            motion = Identify(viewer);
-            if (motion == null) return;
-            viewer.SetValue(Attached, motion);
-        }
-        motion.Warm();
+        MotionFor(viewer).Warm();
+    }
+
+    static DependencyObject ParentOf(DependencyObject element)
+    {
+        var content = element as ContentElement;
+        if (content != null) return ContentOperations.GetParent(content) ?? LogicalTreeHelper.GetParent(content);
+        return element is Visual || element is System.Windows.Media.Media3D.Visual3D
+            ? VisualTreeHelper.GetParent(element) : null;
     }
 
     static void OnWheel(object sender, MouseWheelEventArgs e)
     {
         var v = (ScrollViewer)sender;
-        if (e.Handled || e.Delta == 0 || Keyboard.Modifiers != ModifierKeys.None || v.ScrollableHeight <= 0) return;
-
-        var motion = (Motion)v.GetValue(Attached);
-        for (var p = e.OriginalSource as Visual; p != null && p != v; p = VisualTreeHelper.GetParent(p) as Visual)
+        if (e.Handled || e.Delta == 0 || Keyboard.Modifiers != ModifierKeys.None || !v.IsEnabled) return;
+        // Dispatch to the innermost movable viewer during the outer preview.
+        // Waiting for the child's preview lets Playnite jump the page first.
+        for (var p = e.OriginalSource as DependencyObject; p != null && p != v; p = ParentOf(p))
         {
             var inner = p as ScrollViewer;
-            if (inner == null || inner.ScrollableHeight <= 0) continue;
-            if (inner.Name != "PART_ElemDescription" || v.Name != "PART_ScrollViewHost") return;
-            // Keep a stationary wheel gesture on the page as the description passes underneath.
-            // A fresh gesture inside the description still scrolls its text first.
-            bool canScroll = e.Delta > 0 ? inner.VerticalOffset > 0 : inner.VerticalOffset < inner.ScrollableHeight;
-            if (canScroll && (motion == null || !motion.ContinuesPage(e))) return;
+            if (inner == null || !inner.IsEnabled || inner.ScrollableHeight <= 0) continue;
+            if (inner.Name == "PART_ElemDescription")
+            {
+                for (var ancestor = ParentOf(inner); ancestor != null; ancestor = ParentOf(ancestor))
+                {
+                    var page = ancestor as ScrollViewer;
+                    if (page == null || page.Name != "PART_ScrollViewHost") continue;
+                    var active = page.GetValue(Attached) as Motion;
+                    if (active != null && active.ContinuesPage(e) && active.CanMove(e.Delta))
+                    {
+                        active.Wheel(e);
+                        return;
+                    }
+                    break;
+                }
+            }
+            var nested = MotionFor(inner);
+            if (!nested.CanMove(e.Delta)) continue;
+            nested.Wheel(e);
+            return;
         }
-        if (motion == null)
-        {
-            motion = Identify(v);
-            if (motion == null) return;
-            v.SetValue(Attached, motion);
-        }
-        motion.Wheel(e);
+        if (v.ScrollableHeight > 0) MotionFor(v).Wheel(e);
     }
 
     sealed class Motion
@@ -86,9 +130,25 @@ public sealed partial class InstantMenus
         struct Pulse { public double Start, Distance; }
         readonly List<Pulse> pulses = new List<Pulse>();
         readonly Stopwatch clock = new Stopwatch();
+        double previousFrame, motionTime;
+        // A delayed render should not consume an entire Details wheel tick.
+        double Advance(double elapsed)
+        {
+            if (!PanelMotion) return elapsed;
+            motionTime += Math.Min(32, Math.Max(0, elapsed - previousFrame));
+            previousFrame = elapsed;
+            return motionTime;
+        }
         readonly ScrollViewer viewer;
         readonly ItemsControl box;
         readonly Area area;
+        bool PanelMotion { get { return area == Area.Details || area == Area.Description || area == Area.Other; } }
+        public bool CanMove(int delta)
+        {
+            double position = clock.IsRunning ? target : viewer.VerticalOffset;
+            return delta > 0 ? position > 0.01 : position < viewer.ScrollableHeight - 0.01;
+        }
+        public Window Owner { get { return Window.GetWindow(viewer); } }
         public string Region { get { return area.ToString(); } }
         readonly ScrollUnit original;
         double origin, target;
@@ -168,6 +228,7 @@ public sealed partial class InstantMenus
 
             // WPF invalidates this bitmap when the underlying controls change.
             ownedCache = new BitmapCache { SnapsToDevicePixels = true };
+            activeDetails = new WeakReference(this);
             cachedPanel = panel;
             panel.CacheMode = ownedCache;
             if (releaseTimer == null)
@@ -193,11 +254,18 @@ public sealed partial class InstantMenus
             ownedCache = null;
         }
 
+        void ScheduleRelease()
+        {
+            releaseTimer.Stop();
+            releaseTimer.Interval = TimeSpan.FromMilliseconds(viewer.VerticalOffset <= 1 || target <= 1 ? 2400 : 1250);
+            releaseTimer.Start();
+        }
+
         public void Warm()
         {
             if (clock.IsRunning || !options.Details || !viewer.IsVisible) return;
             CacheDetails();
-            if (cachedPanel != null) releaseTimer.Start();
+            if (cachedPanel != null) ScheduleRelease();
         }
 
         public Motion(ScrollViewer v, ItemsControl b, Area region)
@@ -206,7 +274,7 @@ public sealed partial class InstantMenus
             box = b;
             area = region;
             if (b != null) original = VirtualizingPanel.GetScrollUnit(b);
-            if (area == Area.Details)
+            if (PanelMotion)
                 v.DataContextChanged += (s,e) => { pageDirection = 0; Stop(); ReleaseCache(); };
             v.Unloaded += (s,e) => { pageDirection = 0; Stop(); ReleaseCache(); };
             v.PreviewKeyDown += (s,e) => { pageDirection = 0; Stop(); };
@@ -225,8 +293,9 @@ public sealed partial class InstantMenus
         {
             if (clock.IsRunning) CompositionTarget.Rendering -= Frame;
             clock.Reset();
+            previousFrame = motionTime = 0;
             pulses.Clear();
-            if (cachedPanel != null) releaseTimer.Start();
+            if (cachedPanel != null) ScheduleRelease();
         }
 
         public void Wheel(MouseWheelEventArgs e)
@@ -239,7 +308,7 @@ public sealed partial class InstantMenus
                 viewer.UpdateLayout();
                 if (VirtualizingPanel.GetScrollUnit(box) != ScrollUnit.Pixel) return;
             }
-            double distance = -e.Delta * (area == Area.Details ? .75 : 1.25);
+            double distance = -e.Delta * (area == Area.Other ? .4 : PanelMotion ? .75 : 1.25);
             double now = viewer.VerticalOffset;
             if (!clock.IsRunning || (target - now) * distance <= 0)
             {
@@ -264,16 +333,16 @@ public sealed partial class InstantMenus
             if (options.Gentle)
             {
                 // Independent ticks overlap without restarting acceleration on every event.
-                if (end != target) pulses.Add(new Pulse { Start = clock.Elapsed.TotalMilliseconds, Distance = end - target });
+                if (end != target) pulses.Add(new Pulse { Start = PanelMotion ? motionTime : clock.Elapsed.TotalMilliseconds, Distance = end - target });
             }
-            else { origin = now; clock.Restart(); }
+            else { origin = now; previousFrame = motionTime = 0; clock.Restart(); }
             target = end;
         }
 
         void Frame(object sender, EventArgs e)
         {
             if (!viewer.IsVisible) { Stop(); return; }
-            double ms = clock.Elapsed.TotalMilliseconds;
+            double ms = Advance(clock.Elapsed.TotalMilliseconds);
             if (!options.Gentle)
             {
                 double t = Math.Min(1, ms / 115);

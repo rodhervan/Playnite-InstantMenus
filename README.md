@@ -16,7 +16,7 @@ To undo, disable or uninstall Instant Menus in Playnite's installed generic add-
 
 ## Adjust the behavior
 
-In the Playnite main menu open **Extensions → Instant Menus**. Each command names the action it will take. All seven options start enabled and persist across restarts.
+In the Playnite main menu open **Extensions → Instant Menus**. Each command names the action it will take. All ten options start enabled and persist across restarts.
 
 | Switch | Effect |
 |---|---|
@@ -25,10 +25,13 @@ In the Playnite main menu open **Extensions → Instant Menus**. Each command na
 | Grid smoothing | Smooth the cover grid. |
 | List smoothing | Smooth the tabular game list. |
 | Details panel smoothing | Keep an ongoing page scroll moving when the description slides under the pointer. Pause and start over the description to scroll the text separately. |
-| Details page caching | Reuse rendered content and pause supported achievement rarity glows while navigating the overview. The cache can activate on pointer entry and releases after 1.25 seconds of inactivity. Disable this if a theme shows rendering issues. |
+| Game description smoothing | Scroll an overflowing description independently. A wheel tick past the end continues on the surrounding page. |
+| Other scroll areas | Automatically smooth vertical wheel input in standard WPF scroll viewers, including Filters and General settings. Custom controls, embedded browsers and controls that handle input earlier may have different behavior. |
+| Details page caching | Reuse rendered content and pause supported achievement rarity glows while navigating the overview. The cache can activate on pointer entry and expires after 2.4 seconds idle at the top or 1.25 seconds elsewhere. Leaving the window or pressing the supported title bar minimize button releases it early. Disable this if a theme shows rendering issues. |
+| Keep maximized layout during minimize | Retain the main window's 8-unit border padding through minimize on compatible desktop themes. This avoids an extra layout change and keeps the standard Windows restore animation. Returning to windowed mode releases the override. |
 | Faster library search | Shorten the recognized main search delay from 100 to 80 ms. Disable if filtering interrupts typing. |
 
-Disabling a region returns wheel input there to Playnite. Modified wheel input is excluded. Scroll distance is currently fixed at 150 device-independent pixels per standard tick for lists and 90 for the overview. Each animation ends at the list boundary if closer.
+Disabling a region returns wheel input there to Playnite. Modified wheel input is excluded. A standard tick moves 150 device-independent pixels in the library lists, 90 in the overview and description, and 48 in other panels. Each animation stops at the boundary if closer. A delayed panel frame advances the scroll animation by at most 32 ms. The glide can take longer if rendering stalls.
 
 ## Compatibility
 
