@@ -94,3 +94,13 @@ For scrolling, pause at the top of Details for about three seconds. Send three d
 Alternate four two-tick runs over a long description with four over the header. Reset the outer page between runs. Track the two scroll offsets separately. In 0.6.4, all four first ticks over the description moved the outer page by 90 units in a single update. In the 0.6.5 test build all eight description ticks moved only the text, and all eight header ticks moved only the page. Check both directions, then scroll the description to the bottom and confirm the next downward tick animates the page.
 
 Check Filters and General settings by sending two ticks down and two up. All four motions in each panel showed intermediate positions. Test.cs also covers an unnamed panel created after startup, the general switch, a stationary gesture that passes over the description and handoff at the text boundary.
+
+## 0.6.6 Virtualized grids
+
+In the Playnite Achievements 4.3.4 overview, start at the top of the Games list. Send 32 downward wheel ticks about 85 ms apart. Pause for half a second, then send 12 upward ticks 350 ms apart and 20 more about 100 ms apart. Use one standard wheel notch per input. Include rows with different heights.
+
+Track the game covers as well as the reported scroll offset. WPF can adjust that offset as rows are measured without moving the visible covers. Check that the covers move in one direction throughout each pass and return to the starting point. At 125% display scaling each isolated tick should move about 60 screen pixels.
+
+In the 0.6.5 run, four of twelve isolated upward ticks returned to their starting position. In the corrected run all twelve moved about 60 pixels. Neither the 64-tick sequence nor a faster run with 56 ticks in each direction showed a visible reversal. The frame comparison sampled the covers every eight screen pixels, so smaller changes may go undetected.
+
+Test.cs exercises both signs of a position correction and a burst of overlapping ticks in a virtualized WPF DataGrid.

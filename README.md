@@ -26,7 +26,7 @@ In the Playnite main menu open **Extensions → Instant Menus**. Each command na
 | List smoothing | Smooth the tabular game list. |
 | Details panel smoothing | Keep an ongoing page scroll moving when the description slides under the pointer. Pause and start over the description to scroll the text separately. |
 | Game description smoothing | Scroll an overflowing description independently. A wheel tick past the end continues on the surrounding page. |
-| Other scroll areas | Automatically smooth vertical wheel input in standard WPF scroll viewers, including Filters and General settings. Custom controls, embedded browsers and controls that handle input earlier may have different behavior. |
+| Other scroll areas | Smooth vertical wheel input in standard WPF scroll viewers, including Filters, General settings and the Games list in Playnite Achievements. Custom controls, embedded browsers and controls that handle input earlier may have different behavior. |
 | Details page caching | Reuse rendered content and pause supported achievement rarity glows while navigating the overview. The cache can activate on pointer entry and expires after 2.4 seconds idle at the top or 1.25 seconds elsewhere. Leaving the window or pressing the supported title bar minimize button releases it early. Disable this if a theme shows rendering issues. |
 | Keep maximized layout during minimize | Retain the main window's 8-unit border padding through minimize on compatible desktop themes. This avoids an extra layout change and keeps the standard Windows restore animation. Returning to windowed mode releases the override. |
 | Faster library search | Shorten the recognized main search delay from 100 to 80 ms. Disable if filtering interrupts typing. |

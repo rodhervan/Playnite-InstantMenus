@@ -151,7 +151,7 @@ public sealed partial class InstantMenus
         public Window Owner { get { return Window.GetWindow(viewer); } }
         public string Region { get { return area.ToString(); } }
         readonly ScrollUnit original;
-        double origin, target;
+        double origin, target, requested;
         bool changed;
         int pageTime, pageDirection;
         Point pagePoint;
@@ -274,11 +274,29 @@ public sealed partial class InstantMenus
             box = b;
             area = region;
             if (b != null) original = VirtualizingPanel.GetScrollUnit(b);
+            if (area == Area.Other && b is DataGrid)
+                v.ScrollChanged += GridScrollChanged;
             if (PanelMotion)
                 v.DataContextChanged += (s,e) => { pageDirection = 0; Stop(); ReleaseCache(); };
             v.Unloaded += (s,e) => { pageDirection = 0; Stop(); ReleaseCache(); };
             v.PreviewKeyDown += (s,e) => { pageDirection = 0; Stop(); };
             v.PreviewMouseDown += (s,e) => { pageDirection = 0; Stop(); };
+        }
+
+        // A virtualized grid can revise the estimated height of rows above
+        // the viewport and shift its offset without moving the visible rows.
+        // Keep the remaining glide relative to that new coordinate system.
+        void GridScrollChanged(object sender, ScrollChangedEventArgs e)
+        {
+            if (!clock.IsRunning || e.OriginalSource != viewer || e.VerticalChange == 0 ||
+                e.ViewportHeightChange != 0) return;
+            // An extent update can precede the offset correction by a layout pass.
+            // Ignore pixel rounding and intermediate steps toward our request.
+            double shift = e.VerticalOffset - requested;
+            if (Math.Abs(shift) <= 1 || shift * e.VerticalChange <= 0) return;
+            origin += shift;
+            target = Math.Max(0, Math.Min(viewer.ScrollableHeight, target + shift));
+            requested = e.VerticalOffset;
         }
 
         public void Reset()
@@ -313,7 +331,7 @@ public sealed partial class InstantMenus
             if (!clock.IsRunning || (target - now) * distance <= 0)
             {
                 Stop();
-                origin = target = now;
+                origin = target = requested = now;
             }
             double end = Math.Max(0, Math.Min(viewer.ScrollableHeight, target + distance));
             if (end == now) { Stop(); return; }
@@ -346,7 +364,8 @@ public sealed partial class InstantMenus
             if (!options.Gentle)
             {
                 double t = Math.Min(1, ms / 115);
-                viewer.ScrollToVerticalOffset(target + (origin - target) * Math.Pow(1 - t, 3));
+                requested = target + (origin - target) * Math.Pow(1 - t, 3);
+                viewer.ScrollToVerticalOffset(requested);
                 if (t >= 1) Stop();
                 return;
             }
@@ -358,7 +377,8 @@ public sealed partial class InstantMenus
                 offset += p.Distance * t * t * (3 - 2 * t);
                 if (t >= 1) { origin += p.Distance; pulses.RemoveAt(i); }
             }
-            viewer.ScrollToVerticalOffset(pulses.Count == 0 ? target : offset);
+            requested = pulses.Count == 0 ? target : offset;
+            viewer.ScrollToVerticalOffset(requested);
             if (pulses.Count == 0) Stop();
         }
     }

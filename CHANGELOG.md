@@ -1,5 +1,9 @@
 # Changes
 
+## 0.6.6
+
+Fix upward scrolling in the Playnite Achievements Games list. When a virtualized grid updates row heights, the wheel animation now follows the adjusted scroll position. This prevents a tick from snapping back and the next one moving twice as far.
+
 ## 0.6.5
 
 Route wheel input to the innermost scrollable panel before the outer page handles it. Long descriptions now scroll independently and smoothly, with a handoff to the page at the boundary. Add automatic smoothing for other standard WPF scroll viewers, including Filters and General settings. Both additions have individual switches.

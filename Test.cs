@@ -102,6 +102,19 @@ class Test{
     };
     var general = new ScrollViewer {Height=110, Width=100, Content=new Border{Height=500}};
     Find<Grid>(view).Children.Add(general);
+    var grid = new DataGrid { Height=140, Width=180, RowHeight=40, IsReadOnly=true,
+        AutoGenerateColumns=false, EnableRowVirtualization=true, ItemsSource=Enumerable.Range(1,100).ToList() };
+    grid.Columns.Add(new DataGridTextColumn { Binding=new System.Windows.Data.Binding(".") });
+    VirtualizingPanel.SetScrollUnit(grid,ScrollUnit.Pixel);
+    Find<Grid>(view).Children.Add(grid);
+    win.UpdateLayout();
+    var rows = Find<ScrollViewer>(grid);
+    rows.ScrollToVerticalOffset(480);
+    win.UpdateLayout();
+    if (Math.Abs(rows.VerticalOffset-480)>1) throw new Exception("Grid test setup failed");
+    // Simulate a row estimate being corrected separately from an extent event.
+    if (!input(rows,800,120)) throw new Exception("Grid wheel missed");
+    rows.ScrollToVerticalOffset(432);
     win.UpdateLayout();
     var other = settings.GetType().GetProperty("Other");
     other.SetValue(settings,false,null);
@@ -121,6 +134,10 @@ class Test{
     var timer=new DispatcherTimer(){Interval=TimeSpan.FromMilliseconds(350)};
     timer.Tick+=(s,e)=>{
         if(phase++==0){
+            if(Math.Abs(rows.VerticalOffset-384)>1) throw new Exception("Grid snapped back after negative correction");
+            if(!input(rows,2000,120) || !input(rows,2010,120)) throw new Exception("Grid burst missed");
+            rows.ScrollToVerticalOffset(432);
+            win.UpdateLayout();
             if(Math.Abs(details.VerticalOffset-180)>1 || Math.Abs(description.VerticalOffset-180)>1 ||
                 Math.Abs(general.VerticalOffset-48)>1) throw new Exception("Wheel routed to wrong viewer");
             if(!input(general,2000,120)) throw new Exception("General reversal missed");
@@ -139,6 +156,9 @@ class Test{
             if(!(panel.CacheMode is BitmapCache)) throw new Exception("Missing scroll cache");
         }
         else if(phase==2){
+            if(Math.Abs(rows.VerticalOffset-336)>1 || !grid.EnableRowVirtualization)
+                throw new Exception("Grid burst lost positive correction or disabled virtualization");
+            Console.WriteLine("Virtualized grid corrections in both directions passed");
             if(sample.IsEnabled) throw new Exception("Glow did not pause");
             if(general.VerticalOffset!=0)throw new Exception("General panel did not return");
             description.ScrollToBottom();
